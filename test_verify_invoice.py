@@ -1,10 +1,18 @@
 from backend.database import SessionLocal
-from backend.verification import verify_invoice
+from backend.models import UploadedInvoice
+from backend.verification import verify_invoice_with_risk
 
 db = SessionLocal()
 
-result = verify_invoice(db, 1)
+try:
+    invoice = db.query(UploadedInvoice).first()
 
-print(result)
+    if invoice is None:
+        print("No uploaded invoice found")
+    else:
+        result = verify_invoice_with_risk(db, invoice.id)
+        print(result)
 
-db.close()
+finally:
+    db.close()
+

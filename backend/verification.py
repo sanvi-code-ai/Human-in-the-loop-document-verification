@@ -1,3 +1,6 @@
+from backend.risk import calculate_risk, decide_invoice
+from backend.models import RefernceInvoices, UploadedInvoice, VerificationResult
+
 def compare_invoices(reference_invoice, uploaded_invoice):
     mismatches = {}
 
@@ -25,10 +28,28 @@ def compare_invoices(reference_invoice, uploaded_invoice):
     return mismatches
 
 
-from backend.models import RefernceInvoices, UploadedInvoice
-
 
 def verify_invoice(db, uploaded_invoice_id):
+    uploaded_invoice = db.query(UploadedInvoice).filter(
+        UploadedInvoice.id == uploaded_invoice_id
+    ).first()
+
+
+    if not uploaded_invoice:
+        return {"error": "Uploaded invoice not found"}
+
+    reference_invoice = db.query(RefernceInvoices).filter(
+        RefernceInvoices.invoice_number == uploaded_invoice.invoice_number
+    ).first()
+
+    if not reference_invoice:
+        return {"error": "Reference invoice not found"}
+
+    mismatches = compare_invoices(reference_invoice, uploaded_invoice)
+
+    return mismatches
+
+def verify_invoice_with_risk(db, uploaded_invoice_id):
     uploaded_invoice = db.query(UploadedInvoice).filter(
         UploadedInvoice.id == uploaded_invoice_id
     ).first()
@@ -45,4 +66,34 @@ def verify_invoice(db, uploaded_invoice_id):
 
     mismatches = compare_invoices(reference_invoice, uploaded_invoice)
 
-    return mismatches
+    risk = calculate_risk(
+        mismatches,
+        reference_invoice,
+        uploaded_invoice
+    )
+
+    decision = decide_invoice(
+        mismatches,
+        risk["risk_score"]
+    )
+
+     
+    result = VerificationResult(
+        uploaded_invoice_id=uploaded_invoice.id,
+        risk_score=risk["risk_score"],
+        risk_level=risk["risk_level"],
+        human_review_needed=decision["human_review_needed"],
+        status=decision["status"]
+    )
+
+    db.add(result)
+    db.commit()
+    db.refresh(result)
+
+    return {
+        "verification_result_id": result.id,
+        "uploaded_invoice_id": uploaded_invoice.id,
+        "mismatches": mismatches,
+        **risk,
+        **decision
+    }
