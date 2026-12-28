@@ -2,6 +2,8 @@ from fastapi import FastAPI, Depends, HTTPException, UploadFile, File
 from sqlalchemy.orm import Session
 from backend.database import Base, engine, SessionLocal
 from backend import models
+from backend.extract import extract_text_from_pdf
+from backend.parser import parse_invoice_text
 from backend.verification import verify_invoice_with_risk
 from pathlib import Path
 from uuid import uuid4
@@ -41,7 +43,7 @@ UPLOAD_DIR.mkdir(exist_ok=True)
 
 
 @app.post("/invoices/upload")
-async def upload_invoice(file: UploadFile = File(...)):
+async def upload_invoice(file: UploadFile = File(...),db: Session = Depends(get_db)):
 
     if not file.filename.lower().endswith(".pdf"):
         raise HTTPException(
@@ -67,9 +69,17 @@ async def upload_invoice(file: UploadFile = File(...)):
 
     file_path = UPLOAD_DIR / unique_filename
     file_path.write_bytes(contents)
+    extracted_text = extract_text_from_pdf(file_path)
+    invoice_data = parse_invoice_text(extracted_text)
+    uploaded_invoice = models.UploadedInvoice(**invoice_data)
+    db.add(uploaded_invoice)
+    db.commit()
+    db.refresh(uploaded_invoice)
 
     return {
-        "message": "Invoice uploaded successfully",
-        "filename": unique_filename,
-        "file_size": len(contents)
-    }
+    "message": "Invoice uploaded and processed successfully",
+    "filename": unique_filename,
+    "file_size": len(contents),
+    "uploaded_invoice_id": uploaded_invoice.id,
+    "extracted_data": invoice_data
+}
