@@ -1,10 +1,11 @@
 from fastapi import FastAPI, Depends, HTTPException, UploadFile, File
 from sqlalchemy.orm import Session
+from sqlalchemy import func
 from backend.database import Base, engine, SessionLocal
 from backend import models
 from backend.extract import extract_text_from_pdf
 from backend.parser import parse_invoice_text
-from backend.verification import verify_invoice_with_risk
+from backend.verification import verify_invoice_with_risk, review_invoice
 from pathlib import Path
 from uuid import uuid4
 
@@ -83,3 +84,58 @@ async def upload_invoice(file: UploadFile = File(...),db: Session = Depends(get_
     "uploaded_invoice_id": uploaded_invoice.id,
     "extracted_data": invoice_data
 }
+
+@app.get("/invoices/pending-review")
+def get_pending_review_invoices(
+    db: Session = Depends(get_db)
+):
+    latest_results = db.query(
+        func.max(models.VerificationResult.id).label("latest_id")
+    ).group_by(
+        models.VerificationResult.uploaded_invoice_id
+    ).subquery()
+
+    results = db.query(models.VerificationResult).join(
+        latest_results,
+        models.VerificationResult.id == latest_results.c.latest_id
+    ).filter(
+        models.VerificationResult.human_review_needed == True
+    ).all()
+
+    pending_invoices = []
+
+    for result in results:
+        invoice = db.query(models.UploadedInvoice).filter(
+            models.UploadedInvoice.id == result.uploaded_invoice_id
+        ).first()
+
+        if invoice:
+            pending_invoices.append({
+                "verification_result_id": result.id,
+                "uploaded_invoice_id": invoice.id,
+                "invoice_number": invoice.invoice_number,
+                "vendor": invoice.vendor,
+                "amount": float(invoice.amount),
+                "risk_score": result.risk_score,
+                "risk_level": result.risk_level,
+                "status": result.status
+            })
+
+    return pending_invoices
+
+@app.post("/invoices/{uploaded_invoice_id}/review")
+def review_invoice_endpoint(
+    uploaded_invoice_id: int,
+    reviewer_decision: str,
+    db: Session = Depends(get_db)
+):
+    result = review_invoice(
+        db,
+        uploaded_invoice_id,
+        reviewer_decision
+    )
+
+    if "error" in result:
+        raise HTTPException(status_code=400, detail=result["error"])
+
+    return result

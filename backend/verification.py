@@ -97,3 +97,33 @@ def verify_invoice_with_risk(db, uploaded_invoice_id):
         **risk,
         **decision
     }
+
+def review_invoice(db, uploaded_invoice_id, reviewer_decision):
+
+    result = db.query(VerificationResult).filter(
+        VerificationResult.uploaded_invoice_id == uploaded_invoice_id
+    ).order_by(
+        VerificationResult.id.desc()
+    ).first()
+
+    if not result:
+        return {"error": "Verification result not found"}
+
+    if not result.human_review_needed:
+        return {"error": "Invoice is not pending human review"}
+
+    if reviewer_decision not in ["APPROVED", "REJECTED"]:
+        return {"error": "Invalid review decision"}
+
+    result.status = reviewer_decision
+    result.human_review_needed = False
+
+    db.commit()
+    db.refresh(result)
+
+    return {
+        "uploaded_invoice_id": uploaded_invoice_id,
+        "reviewer_decision": reviewer_decision,
+        "status": result.status,
+        "human_review_needed": result.human_review_needed
+    }
