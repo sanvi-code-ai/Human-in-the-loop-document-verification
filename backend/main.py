@@ -127,12 +127,14 @@ def get_pending_review_invoices(
 def review_invoice_endpoint(
     uploaded_invoice_id: int,
     reviewer_decision: str,
+    reviewer_comment: str,
     db: Session = Depends(get_db)
 ):
     result = review_invoice(
         db,
         uploaded_invoice_id,
-        reviewer_decision
+        reviewer_decision,
+        reviewer_comment
     )
 
     if "error" in result:

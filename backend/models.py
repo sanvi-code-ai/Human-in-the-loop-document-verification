@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Date, Numeric, Boolean
+from sqlalchemy import Column, Integer, String, Date, Numeric, Boolean, Text
 from backend.database import Base
 
 class RefernceInvoices(Base):
@@ -34,3 +34,4 @@ class VerificationResult(Base):
     risk_level = Column(String, nullable=False)
     human_review_needed = Column(Boolean, nullable=False)
     status = Column(String, nullable=False)
+    reviewer_comment = Column(Text, nullable=True)

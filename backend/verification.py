@@ -98,7 +98,7 @@ def verify_invoice_with_risk(db, uploaded_invoice_id):
         **decision
     }
 
-def review_invoice(db, uploaded_invoice_id, reviewer_decision):
+def review_invoice(db, uploaded_invoice_id, reviewer_decision, reviewer_comment):
 
     result = db.query(VerificationResult).filter(
         VerificationResult.uploaded_invoice_id == uploaded_invoice_id
@@ -117,6 +117,7 @@ def review_invoice(db, uploaded_invoice_id, reviewer_decision):
 
     result.status = reviewer_decision
     result.human_review_needed = False
+    result.reviewer_comment = reviewer_comment
 
     db.commit()
     db.refresh(result)
@@ -124,6 +125,7 @@ def review_invoice(db, uploaded_invoice_id, reviewer_decision):
     return {
         "uploaded_invoice_id": uploaded_invoice_id,
         "reviewer_decision": reviewer_decision,
+        "reviewer_comment": reviewer_comment,
         "status": result.status,
         "human_review_needed": result.human_review_needed
     }
